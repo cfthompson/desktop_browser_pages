@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>NFL Sunday Scoreboard</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --header-bg: #0b1120;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --live: #22c55e;
+      --redzone: #ef4444;
+      --accent: #3b82f6;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      padding: 10px 16px;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 10px;
+      flex-shrink: 0;
+    }
+    .tabs { display: flex; gap: 8px; }
+    button {
+      background: var(--surface);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 5px 14px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.85rem;
+    }
+    button.active {
+      background: var(--accent);
+      color: white;
+      border-color: var(--accent);
+    }
+    .meta { font-size: 0.8rem; color: var(--muted); }
+
+    /* 2-column grid of per-game tables */
+    .games-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      align-content: start;
+      flex: 1;
+      overflow-y: auto;
+    }
+    .game-table {
+      width: 100%;
+      border-collapse: collapse;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      overflow: hidden;
+      font-size: 0.85rem;
+    }
+    .game-table th {
+      background: var(--header-bg);
+      color: var(--muted);
+      font-weight: 600;
+      font-size: 0.72rem;
+      padding: 4px 8px;
+      text-align: center;
+      border-bottom: 1px solid var(--border);
+    }
+    .game-table th.status-col {
+      text-align: left;
+      font-size: 0.78rem;
+    }
+    .game-table td {
+      padding: 5px 8px;
+      border-bottom: 1px solid var(--border);
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+    }
+    .game-table tr:last-child td { border-bottom: none; }
+    .game-table td.team-col {
+      text-align: left;
+      width: 52%;
+    }
+    .team-info {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+    .team-info img { width: 18px; height: 18px; }
+    .team-name { font-weight: 600; }
+    .record { color: var(--muted); font-size: 0.75rem; }
+    .q-score { color: var(--muted); width: 7%; }
+    .total-score {
+      font-weight: 700;
+      font-size: 0.98rem;
+      width: 10%;
+      background: rgba(15, 23, 42, 0.35);
+    }
+    .leading { color: #ffffff; }
+    .trailing { color: var(--muted); }
+
+    .status-live { color: var(--live); font-weight: 700; }
+    .status-pre { color: var(--muted); }
+    .status-post { color: var(--text); }
+    .poss { font-size: 0.75rem; margin-left: 2px; }
+    .rz {
+      background: var(--redzone);
+      color: white;
+      font-size: 0.65rem;
+      padding: 1px 4px;
+      border-radius: 3px;
+      margin-left: 5px;
+      vertical-align: middle;
+    }
+    .situation-bar {
+      font-weight: 400;
+      color: var(--text);
+      margin-left: 6px;
+      font-size: 0.75rem;
+    }
+    .empty-msg {
+      grid-column: span 2;
+      text-align: center;
+      color: var(--muted);
+      padding: 40px;
+      background: var(--surface);
+      border-radius: 8px;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="tabs">
+    <button id="tab-early" onclick="switchTab('early')">10:00 AM Slate</button>
+    <button id="tab-late" onclick="switchTab('late')">1:00 PM Slate</button>
+    <button id="tab-other" onclick="switchTab('other')">Primetime / Other</button>
+  </div>
+  <div class="meta" id="last-updated">Loading...</div>
+</header>
+
+<main class="games-grid" id="games-grid"></main>
+
+<script>
+
+  function getEasternDateString() {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Los_Angeles",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit"
+    }).format(new Date()).replace(/-/g, "");
+  }
+  // Dynamically target today's YYYYMMDD string for ESPN's scoreboard feed
+  const todayStr = getEasternDateString();
+  // new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  const API_URL = `https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard?dates=${todayStr}`;
+  
+  let currentTab = new Date().getHours() >= 13 ? "late" : "early";
+  let groupedGames = { early: [], late: [], other: [] };
+
+  function switchTab(tab) {
+    currentTab = tab;
+    document.querySelectorAll(".tabs button").forEach(btn => btn.classList.remove("active"));
+    document.getElementById(`tab-${tab}`).classList.add("active");
+    renderGrid();
+  }
+
+  async function fetchScores() {
+    try {
+      const res = await fetch(API_URL);
+      const data = await res.json();
+      groupedGames = { early: [], late: [], other: [] };
+
+      const events = data.events || [];
+      
+      events.forEach(event => {
+        const start = new Date(event.date);
+        const day = start.getDay(); // 0 = Sunday
+        const hour = start.getHours();
+
+        // Categorize by your local Pacific Time blocks
+        if (day === 0 && hour >= 9 && hour < 12) {
+          groupedGames.early.push(event);
+        } else if (day === 0 && hour >= 12 && hour < 16) {
+          groupedGames.late.push(event);
+        } else {
+          groupedGames.other.push(event);
+        }
+      });
+
+      document.getElementById("last-updated").textContent =
+        `Updated: ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
+      renderGrid();
+    } catch (err) {
+      document.getElementById("last-updated").textContent = "Error fetching scores";
+      console.error(err);
+    }
+  }
+
+  function getQuarterScore(competitor, quarterIndex, state) {
+    if (state === "pre") return "-";
+    const lines = competitor.linescores || [];
+    return lines[quarterIndex] !== undefined ? lines[quarterIndex].value : "-";
+  }
+
+  function renderRow(teamObj, isLeading, state, situation, hasOT) {
+    const poss = state === "in" && situation.possession === teamObj.id ? `<span class="poss">🏈</span>` : "";
+    const scoreClass = state === "pre" ? "" : (isLeading ? "leading" : "trailing");
+
+    let quartersHtml = "";
+    const numPeriods = hasOT ? 5 : 4;
+    for (let i = 0; i < numPeriods; i++) {
+      quartersHtml += `<td class="q-score">${getQuarterScore(teamObj, i, state)}</td>`;
+    }
+
+    return `
+      <tr>
+        <td class="team-col">
+          <div class="team-info">
+            <img src="${teamObj.team.logo}" alt="">
+            <span class="team-name ${scoreClass}">${teamObj.team.shortDisplayName}</span>
+            <span class="record">(${teamObj.records?.[0]?.summary || ""})</span>
+            ${poss}
+          </div>
+        </td>
+        ${quartersHtml}
+        <td class="total-score ${scoreClass}">${state === "pre" ? "-" : teamObj.score}</td>
+      </tr>
+    `;
+  }
+
+  function renderGrid() {
+    const grid = document.getElementById("games-grid");
+    const games = groupedGames[currentTab];
+
+    if (!games.length) {
+      grid.innerHTML = `<div class="empty-msg">No games found for this time block today.<br><span style="font-size:0.75rem; color:var(--border);">If it's not Sunday, check the 'Primetime / Other' tab.</span></div>`;
+      return;
+    }
+
+    grid.innerHTML = games.map(event => {
+      const comp = event.competitions[0];
+      const away = comp.competitors.find(c => c.homeAway === "away");
+      const home = comp.competitors.find(c => c.homeAway === "home");
+      const state = event.status.type.state;
+      const detail = event.status.type.shortDetail;
+      const situation = comp.situation || {};
+
+      const awayScore = parseInt(away.score || 0, 10);
+      const homeScore = parseInt(home.score || 0, 10);
+      const awayLeading = awayScore >= homeScore;
+      const homeLeading = homeScore >= awayScore;
+
+      const hasOT = (away.linescores?.length > 4) || (home.linescores?.length > 4);
+      const statusClass = state === "in" ? "status-live" : (state === "post" ? "status-post" : "status-pre");
+      const redZone = state === "in" && situation.isRedZone ? `<span class="rz">RED ZONE</span>` : "";
+      const downDist = state === "in" && situation.shortDownDistanceText
+        ? `<span class="situation-bar">${situation.shortDownDistanceText}</span>`
+        : "";
+
+      return `
+        <table class="game-table">
+          <thead>
+            <tr>
+              <th class="status-col">
+                <span class="${statusClass}">${detail}</span>${downDist}${redZone}
+              </th>
+              <th>1</th>
+              <th>2</th>
+              <th>3</th>
+              <th>4</th>
+              ${hasOT ? "<th>OT</th>" : ""}
+              <th>T</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${renderRow(away, awayLeading, state, situation, hasOT)}
+            ${renderRow(home, homeLeading, state, situation, hasOT)}
+          </tbody>
+        </table>
+      `;
+    }).join("");
+  }
+
+  switchTab(currentTab);
+  fetchScores();
+  setInterval(fetchScores, 30000);
+</script>
+</body>
+</html>

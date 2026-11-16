@@ -1,0 +1,1210 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>6-City Weather Dashboard</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    /* Custom sleek horizontal scrollbars */
+    .h-scroll::-webkit-scrollbar {
+      height: 8px;
+    }
+    .h-scroll::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.5);
+      border-radius: 9999px;
+    }
+    .h-scroll::-webkit-scrollbar-thumb {
+      background: rgba(99, 102, 241, 0.45);
+      border-radius: 9999px;
+      border: 2px solid transparent;
+      background-clip: content-box;
+    }
+    .h-scroll::-webkit-scrollbar-thumb:hover {
+      background: rgba(129, 140, 248, 0.75);
+      border: 1px solid transparent;
+      background-clip: content-box;
+    }
+    .h-scroll {
+      scrollbar-width: thin;
+      scrollbar-color: rgba(99, 102, 241, 0.55) rgba(15, 23, 42, 0.4);
+      scroll-behavior: smooth;
+    }
+
+    /* Subtle glassmorphism and glow */
+    .glass-card {
+      background: linear-gradient(145deg, rgba(30, 41, 59, 0.78), rgba(15, 23, 42, 0.88));
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+                  border-color 0.22s ease,
+                  box-shadow 0.22s ease,
+                  background 0.22s ease;
+    }
+    .glass-card:hover {
+      transform: translateY(-3px);
+      border-color: rgba(129, 140, 248, 0.45);
+      box-shadow: 0 14px 30px -10px rgba(0, 0, 0, 0.55), 0 0 20px -5px rgba(99, 102, 241, 0.22);
+    }
+    .glass-card.selected {
+      background: linear-gradient(145deg, rgba(49, 46, 129, 0.55), rgba(15, 23, 42, 0.94));
+      border-color: rgba(129, 140, 248, 0.85);
+      box-shadow: 0 16px 36px -10px rgba(0, 0, 0, 0.65), 0 0 0 2px rgba(129, 140, 248, 0.35);
+    }
+
+    @keyframes pulseShimmer {
+      0%, 100% { opacity: 0.45; }
+      50% { opacity: 0.9; }
+    }
+    .skeleton {
+      animation: pulseShimmer 1.5s infinite ease-in-out;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-950 text-slate-100 antialiased selection:bg-indigo-500 selection:text-white">
+  <!-- Ambient Background Gradients -->
+  <div class="fixed inset-0 -z-10 overflow-hidden pointer-events-none">
+    <div class="absolute -top-36 -left-36 w-96 h-96 rounded-full bg-indigo-600/20 blur-3xl"></div>
+    <div class="absolute top-1/3 -right-36 w-[28rem] h-[28rem] rounded-full bg-sky-500/15 blur-3xl"></div>
+    <div class="absolute -bottom-36 left-1/3 w-96 h-96 rounded-full bg-violet-600/15 blur-3xl"></div>
+  </div>
+
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+    <!-- Top Header -->
+    <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-6 border-b border-slate-800/80">
+      <div>
+        <div class="flex items-center gap-2.5">
+          <span class="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-indigo-500/20 border border-indigo-400/30 text-indigo-300">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z" />
+            </svg>
+          </span>
+          <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight bg-gradient-to-r from-white via-slate-200 to-indigo-300 bg-clip-text text-transparent">
+            6-City Weather Pulse
+          </h1>
+        </div>
+        <p class="mt-1 text-xs sm:text-sm text-slate-400">
+          Click any city card below to inspect its hourly &amp; 10-day forecast.
+        </p>
+      </div>
+
+      <!-- Controls: Unit Toggle & Refresh -->
+      <div class="flex flex-wrap items-center gap-3">
+        <span id="lastUpdated" class="text-xs text-slate-400">Loading live data...</span>
+
+        <!-- °F / °C Toggle -->
+        <div class="inline-flex rounded-xl bg-slate-900/90 p-1 border border-slate-800" role="group" aria-label="Temperature Unit">
+          <button id="unitFBtn" type="button" onclick="setUnit('fahrenheit')" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-indigo-600 text-white shadow transition">
+            °F
+          </button>
+          <button id="unitCBtn" type="button" onclick="setUnit('celsius')" class="px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-400 hover:text-white transition">
+            °C
+          </button>
+        </div>
+
+        <!-- Refresh Button -->
+        <button id="refreshBtn" type="button" onclick="refreshAllWeather()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800/90 hover:bg-slate-700/90 active:scale-95 text-xs font-semibold text-slate-200 border border-slate-700/80 transition cursor-pointer">
+          <svg id="refreshIcon" class="w-4 h-4 text-indigo-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          <span>Refresh</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Status Banner (Non-blocking error/info feedback) -->
+    <div id="statusBanner" class="hidden mt-4 rounded-xl border border-amber-500/40 bg-amber-950/50 px-4 py-3 text-xs sm:text-sm text-amber-200 flex items-center justify-between gap-3">
+      <span id="statusBannerText"></span>
+      <button type="button" onclick="hideBanner()" class="text-amber-300 hover:text-white font-semibold px-2 py-1 rounded">Dismiss</button>
+    </div>
+
+    <!-- 6-City Summary Cards Grid -->
+    <section aria-label="6 City Current Weather Overview" class="mt-6">
+      <div id="cityGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+        <!-- Rendered dynamically by JavaScript -->
+      </div>
+    </section>
+
+    <!-- Selected City Detailed Forecast Panel -->
+    <section id="detailSection" aria-label="Selected City Detailed Forecast" class="mt-8 rounded-2xl glass-card p-5 sm:p-7">
+      <!-- Detail Header -->
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 pb-5 border-b border-slate-800/80">
+        <div class="flex items-center gap-3.5">
+          <div id="detailIcon" class="text-4xl sm:text-5xl select-none">⛅</div>
+          <div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <h2 id="detailCityName" class="text-xl sm:text-2xl font-bold text-white">Bel Air, MD</h2>
+              <span id="detailConditionBadge" class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-indigo-500/20 text-indigo-300 border border-indigo-400/25">
+                Loading...
+              </span>
+            </div>
+            <p id="detailSubtext" class="text-xs sm:text-sm text-slate-400 mt-0.5">
+              Local time &amp; current atmospheric conditions
+            </p>
+          </div>
+        </div>
+
+        <!-- Quick Summary Metrics for Selected City -->
+        <div class="grid grid-cols-4 gap-2 sm:gap-3 bg-slate-900/75 rounded-xl p-3 border border-slate-800/80 text-center">
+          <div>
+            <div class="text-[11px] uppercase tracking-wider text-slate-400">Temp</div>
+            <div id="detailTemp" class="text-sm sm:text-base font-bold text-white mt-0.5">--°</div>
+          </div>
+          <div>
+            <div class="text-[11px] uppercase tracking-wider text-slate-400">Clouds</div>
+            <div id="detailCloud" class="text-sm sm:text-base font-bold text-sky-300 mt-0.5">--%</div>
+          </div>
+          <div>
+            <div class="text-[11px] uppercase tracking-wider text-slate-400">Humidity</div>
+            <div id="detailHumidity" class="text-sm sm:text-base font-bold text-teal-300 mt-0.5">--%</div>
+          </div>
+          <div>
+            <div class="text-[11px] uppercase tracking-wider text-slate-400">Rain</div>
+            <div id="detailRain" class="text-sm sm:text-base font-bold text-indigo-300 mt-0.5">--%</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 1. Hourly Forecast Report (Left-to-Right Scrolling) -->
+      <div class="mt-6">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h3 class="text-base sm:text-lg font-bold text-slate-100 flex items-center gap-2">
+              <svg class="w-4 h-4 text-indigo-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              Hourly Forecast (Next 36 Hours)
+            </h3>
+            <p class="text-xs text-slate-400">Scroll left to right for hourly temperature, rain chance, humidity &amp; cloud cover</p>
+          </div>
+          <div class="hidden sm:flex items-center gap-1.5">
+            <button type="button" onclick="scrollRow('hourlyContainer', -340)" aria-label="Scroll hourly left" class="p-2 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-slate-300 border border-slate-700/70 transition cursor-pointer">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" /></svg>
+            </button>
+            <button type="button" onclick="scrollRow('hourlyContainer', 340)" aria-label="Scroll hourly right" class="p-2 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-slate-300 border border-slate-700/70 transition cursor-pointer">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" /></svg>
+            </button>
+          </div>
+        </div>
+
+        <div id="hourlyContainer" class="h-scroll flex gap-3 overflow-x-auto pb-3 pt-1">
+          <!-- Hourly items rendered dynamically -->
+        </div>
+      </div>
+
+      <!-- 2. 10-Day Forecast Report (Left-to-Right Scrolling) -->
+      <div class="mt-7 pt-6 border-t border-slate-800/80">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h3 class="text-base sm:text-lg font-bold text-slate-100 flex items-center gap-2">
+              <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+              </svg>
+              10-Day Outlook
+            </h3>
+            <p class="text-xs text-slate-400">Scroll left to right for daily highs/lows, precipitation probability, humidity &amp; cloud cover</p>
+          </div>
+          <div class="hidden sm:flex items-center gap-1.5">
+            <button type="button" onclick="scrollRow('dailyContainer', -340)" aria-label="Scroll 10-day left" class="p-2 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-slate-300 border border-slate-700/70 transition cursor-pointer">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" /></svg>
+            </button>
+            <button type="button" onclick="scrollRow('dailyContainer', 340)" aria-label="Scroll 10-day right" class="p-2 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-slate-300 border border-slate-700/70 transition cursor-pointer">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" /></svg>
+            </button>
+          </div>
+        </div>
+
+        <div id="dailyContainer" class="h-scroll flex gap-3 overflow-x-auto pb-3 pt-1">
+          <!-- 10-day items rendered dynamically -->
+        </div>
+      </div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="mt-8 text-center text-xs text-slate-500">
+      Live meteorological data provided by <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer" class="text-indigo-400 hover:underline">Open-Meteo</a>. Runs 100% locally in your browser.
+    </footer>
+  </div>
+
+  <!-- Modal for Changing the Customizable City Slot -->
+  <div id="cityModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="w-full max-w-md rounded-2xl bg-slate-900 border border-slate-700/90 p-5 sm:p-6 shadow-2xl">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+        <div>
+          <h3 id="modalTitle" class="text-lg font-bold text-white">Change Custom City</h3>
+          <p class="text-xs text-slate-400 mt-0.5">Search for any city worldwide to replace this slot</p>
+        </div>
+        <button type="button" onclick="closeCityModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer" aria-label="Close modal">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+        </button>
+      </div>
+
+      <form id="citySearchForm" onsubmit="handleCitySearch(event)" class="mt-4">
+        <label for="citySearchInput" class="block text-xs font-medium text-slate-300 mb-1.5">City Name or ZIP / Postal Code</label>
+        <div class="flex gap-2">
+          <input
+            id="citySearchInput"
+            type="text"
+            placeholder="e.g. Santa Clara, Seattle, Tokyo, London..."
+            autocomplete="off"
+            class="flex-1 rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500"
+          />
+          <button type="submit" id="citySearchSubmit" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-sm font-semibold text-white transition cursor-pointer">
+            Search
+          </button>
+        </div>
+      </form>
+
+      <!-- Quick Presets -->
+      <div class="mt-3 flex flex-wrap items-center gap-1.5">
+        <span class="text-[11px] text-slate-400 mr-1">Quick picks:</span>
+        <button type="button" onclick="applyQuickCity('San Francisco', 'California', 'United States', 37.7749, -122.4194)" class="text-[11px] px-2.5 py-1 rounded-full bg-indigo-500/20 hover:bg-indigo-500/35 text-indigo-200 border border-indigo-400/30 transition cursor-pointer">San Francisco, CA (Default)</button>
+        <button type="button" onclick="applyQuickCity('New York', 'New York', 'United States', 40.7128, -74.0060)" class="text-[11px] px-2.5 py-1 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition cursor-pointer">New York, NY</button>
+        <button type="button" onclick="applyQuickCity('Seattle', 'Washington', 'United States', 47.6062, -122.3321)" class="text-[11px] px-2.5 py-1 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition cursor-pointer">Seattle, WA</button>
+        <button type="button" onclick="applyQuickCity('Denver', 'Colorado', 'United States', 39.7392, -104.9903)" class="text-[11px] px-2.5 py-1 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition cursor-pointer">Denver, CO</button>
+      </div>
+
+      <!-- Search Results List -->
+      <div id="citySearchResults" class="mt-4 max-h-60 overflow-y-auto space-y-2">
+        <p class="text-xs text-slate-500 text-center py-4">Type a city name above and click Search.</p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * Application State & Configuration
+     * 6 total city slots:
+     * 1. Bel Air, MD
+     * 2. Washington, D.C.
+     * 3. Berkeley, CA
+     * 4. Oakland, CA
+     * 5. Santa Clara, CA
+     * 6. Changeable city slot defaulting to San Francisco, CA (persisted in localStorage)
+     */
+    const STORAGE_KEY_CUSTOM_CITY = 'weather_dashboard_custom_city_v3';
+    const STORAGE_KEY_UNIT = 'weather_dashboard_unit_v2';
+    const STORAGE_KEY_WEATHER_CACHE = 'weather_dashboard_cache_v3';
+    const FETCH_TIMEOUT_MS = 8000;
+
+    const DEFAULT_CUSTOM_CITY = {
+      id: 'custom-slot',
+      name: 'San Francisco',
+      region: 'CA',
+      country: 'United States',
+      lat: 37.7749,
+      lon: -122.4194,
+      editable: true,
+    };
+
+    function loadCustomCity() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY_CUSTOM_CITY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed.lat === 'number' && typeof parsed.lon === 'number' && parsed.name) {
+            return { ...parsed, id: 'custom-slot', editable: true };
+          }
+        }
+      } catch (e) {
+        console.warn('Could not read saved custom city:', e);
+      }
+      return { ...DEFAULT_CUSTOM_CITY };
+    }
+
+    function loadCachedWeather() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY_WEATHER_CACHE);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object' && parsed.byCity) {
+            return parsed;
+          }
+        }
+      } catch (e) {
+        console.warn('Could not read weather cache:', e);
+      }
+      return { byCity: {}, updatedAt: null };
+    }
+
+    function saveCachedWeather(byCity, updatedAt) {
+      try {
+        localStorage.setItem(
+          STORAGE_KEY_WEATHER_CACHE,
+          JSON.stringify({ byCity, updatedAt })
+        );
+      } catch (e) {
+        console.warn('Could not save weather cache:', e);
+      }
+    }
+
+    const CITIES = [
+      { id: 'bel-air', name: 'Bel Air', region: 'MD', country: 'United States', lat: 39.5359, lon: -76.3483, editable: false },
+      { id: 'washington-dc', name: 'Washington', region: 'D.C.', country: 'United States', lat: 38.9072, lon: -77.0369, editable: false },
+      { id: 'berkeley', name: 'Berkeley', region: 'CA', country: 'United States', lat: 37.8715, lon: -122.2730, editable: false },
+      { id: 'oakland', name: 'Oakland', region: 'CA', country: 'United States', lat: 37.8044, lon: -122.2712, editable: false },
+      { id: 'santa-clara', name: 'Santa Clara', region: 'CA', country: 'United States', lat: 37.3541, lon: -121.9552, editable: false },
+      loadCustomCity(),
+    ];
+
+    const initialCache = loadCachedWeather();
+
+    let state = {
+      unit: localStorage.getItem(STORAGE_KEY_UNIT) === 'celsius' ? 'celsius' : 'fahrenheit',
+      selectedCityId: 'bel-air',
+      weatherByCityId: initialCache.byCity || {},
+      lastUpdatedAt: initialCache.updatedAt || null,
+      loadingIds: new Set(),
+      errorIds: {},
+      activeBatchController: null,
+      activeSearchController: null,
+      searchDebounceTimer: null,
+    };
+
+    /**
+     * Fetch wrapper with explicit AbortController timeout so requests never hang
+     */
+    async function fetchWithTimeout(url, timeoutMs = FETCH_TIMEOUT_MS, externalSignal = null) {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(new Error('Request timed out')), timeoutMs);
+
+      const onExternalAbort = () => controller.abort(externalSignal.reason);
+      if (externalSignal) {
+        if (externalSignal.aborted) {
+          clearTimeout(timeoutId);
+          throw new DOMException('Aborted', 'AbortError');
+        }
+        externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+      }
+
+      try {
+        const response = await fetch(url, {
+          signal: controller.signal,
+          cache: 'no-store',
+        });
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+        return await response.json();
+      } finally {
+        clearTimeout(timeoutId);
+        if (externalSignal) {
+          externalSignal.removeEventListener('abort', onExternalAbort);
+        }
+      }
+    }
+
+    /**
+     * Normalize a single Open-Meteo location payload into our UI model
+     */
+    function normalizeOpenMeteoPayload(data) {
+      const currentIso = data.current?.time || '';
+      const currentHourPrefix = currentIso.slice(0, 13);
+      let startIdx = 0;
+
+      if (Array.isArray(data.hourly?.time)) {
+        const foundIdx = data.hourly.time.findIndex((t) => t.startsWith(currentHourPrefix));
+        if (foundIdx !== -1) startIdx = foundIdx;
+      }
+
+      const hourlyList = [];
+      const totalHours = data.hourly?.time?.length || 0;
+      for (let i = startIdx; i < Math.min(startIdx + 48, totalHours); i++) {
+        hourlyList.push({
+          time: data.hourly.time[i],
+          tempF: data.hourly.temperature_2m[i],
+          humidity: data.hourly.relative_humidity_2m[i],
+          rainChance: data.hourly.precipitation_probability?.[i] ?? 0,
+          cloudCover: data.hourly.cloud_cover[i],
+          weatherCode: data.hourly.weather_code[i],
+          isDay: data.hourly.is_day?.[i] ?? 1,
+          isNow: i === startIdx,
+        });
+      }
+
+      const dailyList = [];
+      const totalDays = data.daily?.time?.length || 0;
+      for (let d = 0; d < totalDays; d++) {
+        dailyList.push({
+          date: data.daily.time[d],
+          weatherCode: data.daily.weather_code[d],
+          maxF: data.daily.temperature_2m_max[d],
+          minF: data.daily.temperature_2m_min[d],
+          rainChance: data.daily.precipitation_probability_max?.[d] ?? 0,
+          cloudCover: data.daily.cloud_cover_mean?.[d] ?? 0,
+          humidity: data.daily.relative_humidity_2m_mean?.[d] ?? 0,
+          isToday: d === 0,
+        });
+      }
+
+      const currentRain =
+        data.current?.precipitation_probability !== null && data.current?.precipitation_probability !== undefined
+          ? data.current.precipitation_probability
+          : hourlyList[0]?.rainChance ?? 0;
+
+      return {
+        timezone: data.timezone || 'Local',
+        timezoneAbbr: data.timezone_abbreviation || '',
+        current: {
+          time: data.current.time,
+          tempF: data.current.temperature_2m,
+          humidity: data.current.relative_humidity_2m,
+          cloudCover: data.current.cloud_cover,
+          rainChance: currentRain,
+          weatherCode: data.current.weather_code,
+          isDay: data.current.is_day ?? 1,
+        },
+        hourly: hourlyList,
+        daily: dailyList,
+      };
+    }
+
+    /**
+     * Build Open-Meteo Forecast URL for 1 or N cities (batched comma-separated coordinates)
+     */
+    function buildForecastUrl(cityList) {
+      const lats = cityList.map((c) => c.lat.toFixed(4)).join(',');
+      const lons = cityList.map((c) => c.lon.toFixed(4)).join(',');
+      const params = new URLSearchParams({
+        latitude: lats,
+        longitude: lons,
+        current: 'temperature_2m,relative_humidity_2m,weather_code,cloud_cover,precipitation_probability,is_day',
+        hourly: 'temperature_2m,relative_humidity_2m,precipitation_probability,weather_code,cloud_cover,is_day',
+        daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,cloud_cover_mean,relative_humidity_2m_mean',
+        temperature_unit: 'fahrenheit',
+        timezone: 'auto',
+        forecast_days: '10',
+      });
+      return `https://api.open-meteo.com/v1/forecast?${params.toString()}`;
+    }
+
+    /**
+     * Fetch weather for a single city (used when changing the 6th city or retrying a single failed card)
+     */
+    async function fetchSingleCityWeather(city) {
+      state.loadingIds.add(city.id);
+      delete state.errorIds[city.id];
+      renderCityGrid();
+
+      try {
+        const raw = await fetchWithTimeout(buildForecastUrl([city]), FETCH_TIMEOUT_MS);
+        const payload = Array.isArray(raw) ? raw[0] : raw;
+        state.weatherByCityId[city.id] = normalizeOpenMeteoPayload(payload);
+        state.lastUpdatedAt = Date.now();
+        saveCachedWeather(state.weatherByCityId, state.lastUpdatedAt);
+        updateTimestampLabel();
+        hideBanner();
+      } catch (err) {
+        if (err.name === 'AbortError') return;
+        console.error(`Failed fetching weather for ${city.name}:`, err);
+        state.errorIds[city.id] = 'Timed out or offline.';
+        showBanner(`Could not refresh ${city.name}. Click Retry on the card or Refresh above.`);
+      } finally {
+        state.loadingIds.delete(city.id);
+        renderCityGrid();
+        if (state.selectedCityId === city.id) {
+          renderDetailPanel();
+        }
+      }
+    }
+
+    /**
+     * Fetch ALL 6 cities in a SINGLE batched Open-Meteo request (with automatic sequential fallback)
+     */
+    async function refreshAllWeather() {
+      if (state.activeBatchController) {
+        state.activeBatchController.abort();
+      }
+      const batchController = new AbortController();
+      state.activeBatchController = batchController;
+
+      const icon = document.getElementById('refreshIcon');
+      const statusLabel = document.getElementById('lastUpdated');
+      if (icon) icon.classList.add('animate-spin');
+      if (statusLabel) statusLabel.textContent = 'Syncing live weather...';
+
+      CITIES.forEach((c) => {
+        state.loadingIds.add(c.id);
+        delete state.errorIds[c.id];
+      });
+      renderCityGrid();
+
+      try {
+        // Single HTTP call for all 6 coordinates
+        const data = await fetchWithTimeout(
+          buildForecastUrl(CITIES),
+          FETCH_TIMEOUT_MS,
+          batchController.signal
+        );
+        const results = Array.isArray(data) ? data : [data];
+
+        CITIES.forEach((city, idx) => {
+          if (results[idx] && results[idx].current) {
+            state.weatherByCityId[city.id] = normalizeOpenMeteoPayload(results[idx]);
+            delete state.errorIds[city.id];
+          } else {
+            state.errorIds[city.id] = 'Missing forecast payload.';
+          }
+          state.loadingIds.delete(city.id);
+        });
+
+        state.lastUpdatedAt = Date.now();
+        saveCachedWeather(state.weatherByCityId, state.lastUpdatedAt);
+        hideBanner();
+      } catch (err) {
+        if (err.name === 'AbortError') return;
+        console.warn('Batch fetch failed, falling back to individual city requests:', err);
+
+        // Fallback: fetch each city individually with timeout so partial data still succeeds
+        await Promise.allSettled(
+          CITIES.map(async (city) => {
+            try {
+              const singleRaw = await fetchWithTimeout(
+                buildForecastUrl([city]),
+                FETCH_TIMEOUT_MS,
+                batchController.signal
+              );
+              const payload = Array.isArray(singleRaw) ? singleRaw[0] : singleRaw;
+              state.weatherByCityId[city.id] = normalizeOpenMeteoPayload(payload);
+              delete state.errorIds[city.id];
+            } catch (singleErr) {
+              if (singleErr.name !== 'AbortError') {
+                state.errorIds[city.id] = 'Request timed out.';
+              }
+            } finally {
+              state.loadingIds.delete(city.id);
+            }
+          })
+        );
+
+        const anyLoaded = CITIES.some((c) => Boolean(state.weatherByCityId[c.id]));
+        const anyFailed = CITIES.some((c) => Boolean(state.errorIds[c.id]));
+        if (anyLoaded) {
+          state.lastUpdatedAt = Date.now();
+          saveCachedWeather(state.weatherByCityId, state.lastUpdatedAt);
+        }
+        if (anyFailed) {
+          showBanner('Some cities could not be reached within 8 seconds. Showing cached data where available.');
+        }
+      } finally {
+        if (state.activeBatchController === batchController) {
+          state.activeBatchController = null;
+        }
+        if (icon) icon.classList.remove('animate-spin');
+        renderCityGrid();
+        renderDetailPanel();
+        updateTimestampLabel();
+      }
+    }
+
+    function updateTimestampLabel() {
+      const el = document.getElementById('lastUpdated');
+      if (!el) return;
+      if (!state.lastUpdatedAt) {
+        el.textContent = 'Waiting for live data...';
+        return;
+      }
+      const dt = new Date(state.lastUpdatedAt);
+      el.textContent = `Updated ${dt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+    }
+
+    /**
+     * US State Name -> 2-Letter Abbreviation Helper for clean display
+     */
+    const US_STATE_ABBR = {
+      'Alabama': 'AL', 'Alaska': 'AK', 'Arizona': 'AZ', 'Arkansas': 'AR', 'California': 'CA',
+      'Colorado': 'CO', 'Connecticut': 'CT', 'Delaware': 'DE', 'District of Columbia': 'D.C.',
+      'Florida': 'FL', 'Georgia': 'GA', 'Hawaii': 'HI', 'Idaho': 'ID', 'Illinois': 'IL',
+      'Indiana': 'IN', 'Iowa': 'IA', 'Kansas': 'KS', 'Kentucky': 'KY', 'Louisiana': 'LA',
+      'Maine': 'ME', 'Maryland': 'MD', 'Massachusetts': 'MA', 'Michigan': 'MI', 'Minnesota': 'MN',
+      'Mississippi': 'MS', 'Missouri': 'MO', 'Montana': 'MT', 'Nebraska': 'NE', 'Nevada': 'NV',
+      'New Hampshire': 'NH', 'New Jersey': 'NJ', 'New Mexico': 'NM', 'New York': 'NY',
+      'North Carolina': 'NC', 'North Dakota': 'ND', 'Ohio': 'OH', 'Oklahoma': 'OK', 'Oregon': 'OR',
+      'Pennsylvania': 'PA', 'Rhode Island': 'RI', 'South Carolina': 'SC', 'South Dakota': 'SD',
+      'Tennessee': 'TN', 'Texas': 'TX', 'Utah': 'UT', 'Vermont': 'VT', 'Virginia': 'VA',
+      'Washington': 'WA', 'West Virginia': 'WV', 'Wisconsin': 'WI', 'Wyoming': 'WY'
+    };
+
+    function formatRegion(admin1, country) {
+      if (!admin1) return country || '';
+      if (country === 'United States' && US_STATE_ABBR[admin1]) {
+        return US_STATE_ABBR[admin1];
+      }
+      return admin1;
+    }
+
+    /**
+     * WMO Weather Interpretation Codes -> Icon & Human-Readable Label
+     */
+    function getWeatherMeta(code, isDay = 1) {
+      const map = {
+        0:  { label: 'Clear Sky', icon: isDay ? '☀️' : '🌙' },
+        1:  { label: 'Mainly Clear', icon: isDay ? '🌤️' : '🌙' },
+        2:  { label: 'Partly Cloudy', icon: isDay ? '⛅' : '☁️' },
+        3:  { label: 'Overcast', icon: '☁️' },
+        45: { label: 'Foggy', icon: '🌫️' },
+        48: { label: 'Depositing Rime Fog', icon: '🌫️' },
+        51: { label: 'Light Drizzle', icon: '🌦️' },
+        53: { label: 'Moderate Drizzle', icon: '🌦️' },
+        55: { label: 'Dense Drizzle', icon: '🌧️' },
+        56: { label: 'Freezing Drizzle', icon: '🌧️' },
+        57: { label: 'Heavy Freezing Drizzle', icon: '🌧️' },
+        61: { label: 'Slight Rain', icon: '🌦️' },
+        63: { label: 'Moderate Rain', icon: '🌧️' },
+        65: { label: 'Heavy Rain', icon: '🌧️' },
+        66: { label: 'Freezing Rain', icon: '🌨️' },
+        67: { label: 'Heavy Freezing Rain', icon: '🌨️' },
+        71: { label: 'Slight Snow', icon: '🌨️' },
+        73: { label: 'Moderate Snow', icon: '❄️' },
+        75: { label: 'Heavy Snow', icon: '❄️' },
+        77: { label: 'Snow Grains', icon: '❄️' },
+        80: { label: 'Rain Showers', icon: '🌦️' },
+        81: { label: 'Moderate Showers', icon: '🌧️' },
+        82: { label: 'Violent Showers', icon: '⛈️' },
+        85: { label: 'Snow Showers', icon: '🌨️' },
+        86: { label: 'Heavy Snow Showers', icon: '❄️' },
+        95: { label: 'Thunderstorm', icon: '⛈️' },
+        96: { label: 'Thunderstorm & Hail', icon: '⛈️' },
+        99: { label: 'Severe Thunderstorm', icon: '⛈️' },
+      };
+      return map[code] || { label: 'Variable', icon: '🌤️' };
+    }
+
+    /**
+     * Temperature formatting helper (data fetched in °F, converted on-the-fly if °C selected)
+     */
+    function formatTemp(tempF) {
+      if (tempF === null || tempF === undefined || Number.isNaN(tempF)) return '--°';
+      const val = state.unit === 'celsius' ? ((tempF - 32) * 5) / 9 : tempF;
+      return `${Math.round(val)}°`;
+    }
+
+    /**
+     * Render the 6 city summary cards
+     */
+    function renderCityGrid() {
+      const grid = document.getElementById('cityGrid');
+      grid.innerHTML = CITIES.map((city) => {
+        const isSelected = city.id === state.selectedCityId;
+        const isLoading = state.loadingIds.has(city.id);
+        const weather = state.weatherByCityId[city.id];
+        const errorMsg = state.errorIds[city.id];
+
+        const editButtonHtml = city.editable
+          ? `<button
+              type="button"
+              onclick="event.stopPropagation(); openCityModal();"
+              title="Change this city"
+              class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-indigo-500/20 hover:bg-indigo-500/35 text-indigo-300 border border-indigo-400/30 transition cursor-pointer"
+            >
+              <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+              </svg>
+              Change City
+            </button>`
+          : isSelected
+          ? `<span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-indigo-500/25 text-indigo-200 border border-indigo-400/30">Selected</span>`
+          : `<span class="text-[11px] text-slate-500 group-hover:text-slate-300 transition">View forecast →</span>`;
+
+        if (isLoading && !weather) {
+          return `
+            <div onclick="selectCity('${city.id}')" class="glass-card ${isSelected ? 'selected' : ''} rounded-2xl p-5 cursor-pointer select-none">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <h2 class="text-lg font-bold text-white">${escapeHtml(city.name)}, ${escapeHtml(city.region)}</h2>
+                  <p class="text-xs text-slate-400 mt-0.5">Fetching live conditions...</p>
+                </div>
+                ${editButtonHtml}
+              </div>
+              <div class="mt-5 flex items-center justify-between skeleton">
+                <div class="h-10 w-24 rounded-xl bg-slate-800"></div>
+                <div class="h-10 w-10 rounded-full bg-slate-800"></div>
+              </div>
+              <div class="mt-5 grid grid-cols-3 gap-2 skeleton">
+                <div class="h-12 rounded-xl bg-slate-800/80"></div>
+                <div class="h-12 rounded-xl bg-slate-800/80"></div>
+                <div class="h-12 rounded-xl bg-slate-800/80"></div>
+              </div>
+            </div>
+          `;
+        }
+
+        if (errorMsg && !weather) {
+          return `
+            <div onclick="selectCity('${city.id}')" class="glass-card ${isSelected ? 'selected' : ''} rounded-2xl p-5 cursor-pointer select-none flex flex-col justify-between">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <h2 class="text-lg font-bold text-white">${escapeHtml(city.name)}, ${escapeHtml(city.region)}</h2>
+                  <p class="text-xs text-rose-400 mt-1">${escapeHtml(errorMsg)}</p>
+                </div>
+                ${editButtonHtml}
+              </div>
+              <div class="mt-5">
+                <button
+                  type="button"
+                  onclick="event.stopPropagation(); fetchSingleCityWeather(CITIES.find(c => c.id === '${city.id}'));"
+                  class="px-3 py-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 text-xs font-semibold text-rose-200 border border-rose-400/30 transition cursor-pointer"
+                >
+                  Retry City
+                </button>
+              </div>
+            </div>
+          `;
+        }
+
+        const cur = weather.current;
+        const meta = getWeatherMeta(cur.weatherCode, cur.isDay);
+
+        return `
+          <article
+            onclick="selectCity('${city.id}')"
+            role="button"
+            tabindex="0"
+            onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectCity('${city.id}');}"
+            aria-pressed="${isSelected}"
+            class="group glass-card ${isSelected ? 'selected' : ''} rounded-2xl p-5 cursor-pointer select-none flex flex-col justify-between"
+          >
+            <div>
+              <!-- Card Top Row -->
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <div class="flex items-center gap-1.5">
+                    <h2 class="text-lg font-bold text-white tracking-tight">${escapeHtml(city.name)}, ${escapeHtml(city.region)}</h2>
+                  </div>
+                  <p class="text-xs text-slate-400 mt-0.5 flex items-center gap-1.5">
+                    <span>${escapeHtml(meta.label)}</span>
+                    ${isLoading ? '<span class="inline-block w-1.5 h-1.5 rounded-full bg-indigo-400 animate-ping" title="Refreshing..."></span>' : ''}
+                  </p>
+                </div>
+                <div class="shrink-0">
+                  ${editButtonHtml}
+                </div>
+              </div>
+
+              <!-- Temperature & Weather Icon -->
+              <div class="mt-4 flex items-center justify-between">
+                <div class="text-4xl sm:text-5xl font-extrabold tracking-tight text-white">
+                  ${formatTemp(cur.tempF)}
+                </div>
+                <div class="text-4xl sm:text-5xl drop-shadow" aria-hidden="true">
+                  ${meta.icon}
+                </div>
+              </div>
+            </div>
+
+            <!-- 3 Core Metrics: Cloud Cover, Humidity, Chance of Rain -->
+            <div class="mt-5 grid grid-cols-3 gap-2 pt-3.5 border-t border-slate-800/80 text-center">
+              <div class="rounded-xl bg-slate-900/65 px-2 py-2 border border-slate-800/70">
+                <div class="flex items-center justify-center gap-1 text-[11px] text-slate-400">
+                  <span>☁️</span>
+                  <span>Clouds</span>
+                </div>
+                <div class="text-sm font-bold text-sky-300 mt-0.5">${Math.round(cur.cloudCover)}%</div>
+              </div>
+
+              <div class="rounded-xl bg-slate-900/65 px-2 py-2 border border-slate-800/70">
+                <div class="flex items-center justify-center gap-1 text-[11px] text-slate-400">
+                  <span>💧</span>
+                  <span>Humidity</span>
+                </div>
+                <div class="text-sm font-bold text-teal-300 mt-0.5">${Math.round(cur.humidity)}%</div>
+              </div>
+
+              <div class="rounded-xl bg-slate-900/65 px-2 py-2 border border-slate-800/70">
+                <div class="flex items-center justify-center gap-1 text-[11px] text-slate-400">
+                  <span>☔</span>
+                  <span>Rain</span>
+                </div>
+                <div class="text-sm font-bold text-indigo-300 mt-0.5">${Math.round(cur.rainChance)}%</div>
+              </div>
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    /**
+     * Select a city card and update the Hourly & 10-Day forecast section
+     */
+    function selectCity(cityId, shouldScroll = false) {
+      state.selectedCityId = cityId;
+      renderCityGrid();
+      renderDetailPanel();
+
+      // Reset horizontal scroll positions to the beginning for the newly selected city
+      const hourlyEl = document.getElementById('hourlyContainer');
+      const dailyEl = document.getElementById('dailyContainer');
+      if (hourlyEl) hourlyEl.scrollLeft = 0;
+      if (dailyEl) dailyEl.scrollLeft = 0;
+
+      if (shouldScroll) {
+        document.getElementById('detailSection')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    }
+
+    /**
+     * Render the Hourly & 10-Day Detailed Forecast for the selected city
+     */
+    function renderDetailPanel() {
+      const city = CITIES.find((c) => c.id === state.selectedCityId) || CITIES[0];
+      const weather = state.weatherByCityId[city.id];
+
+      document.getElementById('detailCityName').textContent = `${city.name}, ${city.region}`;
+
+      if (!weather) {
+        document.getElementById('detailConditionBadge').textContent = 'Loading...';
+        document.getElementById('detailSubtext').textContent = 'Fetching forecast data...';
+        document.getElementById('detailTemp').textContent = '--°';
+        document.getElementById('detailCloud').textContent = '--%';
+        document.getElementById('detailHumidity').textContent = '--%';
+        document.getElementById('detailRain').textContent = '--%';
+        document.getElementById('hourlyContainer').innerHTML = `<div class="text-xs text-slate-400 py-6">Loading hourly forecast...</div>`;
+        document.getElementById('dailyContainer').innerHTML = `<div class="text-xs text-slate-400 py-6">Loading 10-day outlook...</div>`;
+        return;
+      }
+
+      const cur = weather.current;
+      const meta = getWeatherMeta(cur.weatherCode, cur.isDay);
+
+      document.getElementById('detailIcon').textContent = meta.icon;
+      document.getElementById('detailConditionBadge').textContent = meta.label;
+      document.getElementById('detailSubtext').textContent = `Timezone: ${weather.timezone} (${weather.timezoneAbbr})`;
+      document.getElementById('detailTemp').textContent = formatTemp(cur.tempF);
+      document.getElementById('detailCloud').textContent = `${Math.round(cur.cloudCover)}%`;
+      document.getElementById('detailHumidity').textContent = `${Math.round(cur.humidity)}%`;
+      document.getElementById('detailRain').textContent = `${Math.round(cur.rainChance)}%`;
+
+      // Render Hourly Cards (left-to-right)
+      const hourlyHtml = weather.hourly.map((h) => {
+        const hMeta = getWeatherMeta(h.weatherCode, h.isDay);
+        const timeLabel = h.isNow ? 'Now' : formatHourLabel(h.time);
+        const dayHint = !h.isNow && h.time.endsWith('T00:00') ? formatShortDate(h.time.slice(0, 10)) : '';
+
+        return `
+          <div class="shrink-0 w-28 sm:w-32 rounded-xl p-3 border ${
+            h.isNow
+              ? 'bg-indigo-950/60 border-indigo-400/50 shadow-md'
+              : 'bg-slate-900/75 border-slate-800/80 hover:border-slate-700'
+          } flex flex-col items-center text-center transition">
+            <div class="text-xs font-semibold ${h.isNow ? 'text-indigo-300' : 'text-slate-300'}">
+              ${timeLabel}
+            </div>
+            <div class="text-[10px] text-sky-400 h-3.5 font-medium">${dayHint}</div>
+            <div class="text-2xl my-2 select-none" title="${escapeHtml(hMeta.label)}">${hMeta.icon}</div>
+            <div class="text-lg font-extrabold text-white">${formatTemp(h.tempF)}</div>
+
+            <div class="w-full mt-2.5 pt-2 border-t border-slate-800/80 space-y-1 text-[11px]">
+              <div class="flex items-center justify-between text-indigo-300" title="Chance of Rain">
+                <span>☔ Rain</span>
+                <span class="font-semibold">${Math.round(h.rainChance)}%</span>
+              </div>
+              <div class="flex items-center justify-between text-teal-300" title="Humidity">
+                <span>💧 Hum</span>
+                <span class="font-semibold">${Math.round(h.humidity)}%</span>
+              </div>
+              <div class="flex items-center justify-between text-sky-300" title="Cloud Cover">
+                <span>☁️ Cloud</span>
+                <span class="font-semibold">${Math.round(h.cloudCover)}%</span>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+      document.getElementById('hourlyContainer').innerHTML = hourlyHtml;
+
+      // Render 10-Day Cards (left-to-right)
+      const dailyHtml = weather.daily.map((d) => {
+        const dMeta = getWeatherMeta(d.weatherCode, 1);
+        const dayName = d.isToday ? 'Today' : formatWeekday(d.date);
+        const dateStr = formatShortDate(d.date);
+
+        return `
+          <div class="shrink-0 w-36 sm:w-40 rounded-xl p-3.5 border ${
+            d.isToday
+              ? 'bg-indigo-950/60 border-indigo-400/50 shadow-md'
+              : 'bg-slate-900/75 border-slate-800/80 hover:border-slate-700'
+          } flex flex-col items-center text-center transition">
+            <div class="text-sm font-bold ${d.isToday ? 'text-indigo-300' : 'text-white'}">${dayName}</div>
+            <div class="text-[11px] text-slate-400">${dateStr}</div>
+
+            <div class="text-3xl my-2.5 select-none">${dMeta.icon}</div>
+            <div class="text-[11px] text-slate-300 font-medium line-clamp-1 h-4">${escapeHtml(dMeta.label)}</div>
+
+            <!-- High / Low Temperature -->
+            <div class="mt-2 flex items-center justify-center gap-2 text-sm">
+              <span class="font-extrabold text-white" title="High">${formatTemp(d.maxF)}</span>
+              <span class="text-slate-600">/</span>
+              <span class="font-semibold text-slate-400" title="Low">${formatTemp(d.minF)}</span>
+            </div>
+
+            <!-- Daily Rain, Humidity & Cloud Cover -->
+            <div class="w-full mt-3 pt-2.5 border-t border-slate-800/80 space-y-1 text-[11px]">
+              <div class="flex items-center justify-between text-indigo-300">
+                <span>☔ Rain</span>
+                <span class="font-semibold">${Math.round(d.rainChance)}%</span>
+              </div>
+              <div class="flex items-center justify-between text-teal-300">
+                <span>💧 Humidity</span>
+                <span class="font-semibold">${Math.round(d.humidity)}%</span>
+              </div>
+              <div class="flex items-center justify-between text-sky-300">
+                <span>☁️ Clouds</span>
+                <span class="font-semibold">${Math.round(d.cloudCover)}%</span>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+      document.getElementById('dailyContainer').innerHTML = dailyHtml;
+    }
+
+    /**
+     * Date & Time Formatting Utilities (timezone-safe parsing from ISO strings)
+     */
+    function formatHourLabel(isoDateTime) {
+      // isoDateTime format: "YYYY-MM-DDTHH:MM"
+      const hourStr = isoDateTime.split('T')[1]?.slice(0, 2) || '00';
+      const hour = parseInt(hourStr, 10);
+      if (hour === 0) return '12 AM';
+      if (hour === 12) return '12 PM';
+      return hour > 12 ? `${hour - 12} PM` : `${hour} AM`;
+    }
+
+    function formatWeekday(isoDate) {
+      // Parse YYYY-MM-DD in UTC noon to avoid local timezone day-shifting
+      const [y, m, d] = isoDate.split('-').map(Number);
+      const dt = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
+      return dt.toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' });
+    }
+
+    function formatShortDate(isoDate) {
+      const [y, m, d] = isoDate.split('-').map(Number);
+      const dt = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
+      return dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+    }
+
+    /**
+     * Horizontal Scroll Helper for Left/Right Buttons
+     */
+    function scrollRow(containerId, deltaX) {
+      const el = document.getElementById(containerId);
+      if (el) {
+        el.scrollBy({ left: deltaX, behavior: 'smooth' });
+      }
+    }
+
+    /**
+     * Temperature Unit Switcher (°F / °C)
+     */
+    function setUnit(unit) {
+      state.unit = unit;
+      localStorage.setItem(STORAGE_KEY_UNIT, unit);
+
+      const fBtn = document.getElementById('unitFBtn');
+      const cBtn = document.getElementById('unitCBtn');
+      if (unit === 'fahrenheit') {
+        fBtn.className = 'px-3 py-1.5 text-xs font-semibold rounded-lg bg-indigo-600 text-white shadow transition';
+        cBtn.className = 'px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-400 hover:text-white transition';
+      } else {
+        cBtn.className = 'px-3 py-1.5 text-xs font-semibold rounded-lg bg-indigo-600 text-white shadow transition';
+        fBtn.className = 'px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-400 hover:text-white transition';
+      }
+
+      renderCityGrid();
+      renderDetailPanel();
+    }
+
+    /**
+     * Custom City Search Modal Logic (Open-Meteo Geocoding API)
+     */
+    function openCityModal() {
+      const modal = document.getElementById('cityModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      const input = document.getElementById('citySearchInput');
+      input.value = '';
+      document.getElementById('citySearchResults').innerHTML =
+        '<p class="text-xs text-slate-500 text-center py-4">Type a city name above and click Search.</p>';
+      setTimeout(() => input.focus(), 50);
+    }
+
+    function closeCityModal() {
+      const modal = document.getElementById('cityModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      if (state.activeSearchController) {
+        state.activeSearchController.abort();
+        state.activeSearchController = null;
+      }
+    }
+
+    async function handleCitySearch(e) {
+      if (e) e.preventDefault();
+      const query = document.getElementById('citySearchInput').value.trim();
+      const resultsEl = document.getElementById('citySearchResults');
+      if (!query) return;
+
+      if (state.activeSearchController) {
+        state.activeSearchController.abort();
+      }
+      const searchController = new AbortController();
+      state.activeSearchController = searchController;
+
+      resultsEl.innerHTML = '<p class="text-xs text-indigo-300 text-center py-4">Searching locations...</p>';
+
+      try {
+        const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(query)}&count=8&language=en&format=json`;
+        const data = await fetchWithTimeout(url, FETCH_TIMEOUT_MS, searchController.signal);
+
+        if (!data.results || data.results.length === 0) {
+          resultsEl.innerHTML = `<p class="text-xs text-slate-400 text-center py-4">No matching cities found for "${escapeHtml(query)}".</p>`;
+          return;
+        }
+
+        resultsEl.innerHTML = data.results.map((item, idx) => {
+          const region = formatRegion(item.admin1, item.country);
+          const subLabel = [item.admin1, item.country].filter(Boolean).join(', ');
+          return `
+            <button
+              type="button"
+              data-idx="${idx}"
+              class="search-result-btn w-full text-left px-3.5 py-2.5 rounded-xl bg-slate-800/80 hover:bg-indigo-600/30 border border-slate-700/80 hover:border-indigo-400/50 transition flex items-center justify-between gap-2 cursor-pointer"
+            >
+              <div>
+                <div class="text-sm font-semibold text-white">${escapeHtml(item.name)}${region ? `, ${escapeHtml(region)}` : ''}</div>
+                <div class="text-[11px] text-slate-400">${escapeHtml(subLabel)}</div>
+              </div>
+              <span class="text-xs font-medium text-indigo-300">Select →</span>
+            </button>
+          `;
+        }).join('');
+
+        // Attach click handlers safely without inline string escaping issues
+        const buttons = resultsEl.querySelectorAll('.search-result-btn');
+        buttons.forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const item = data.results[Number(btn.dataset.idx)];
+            const region = formatRegion(item.admin1, item.country);
+            applyCustomCity({
+              id: 'custom-slot',
+              name: item.name,
+              region: region || item.country || '',
+              country: item.country || '',
+              lat: item.latitude,
+              lon: item.longitude,
+              editable: true,
+            });
+          });
+        });
+      } catch (err) {
+        if (err.name === 'AbortError') return;
+        console.error('Geocoding error:', err);
+        resultsEl.innerHTML = '<p class="text-xs text-rose-400 text-center py-4">Search timed out or failed. Please try again.</p>';
+      } finally {
+        if (state.activeSearchController === searchController) {
+          state.activeSearchController = null;
+        }
+      }
+    }
+
+    function applyQuickCity(name, admin1, country, lat, lon) {
+      applyCustomCity({
+        id: 'custom-slot',
+        name,
+        region: formatRegion(admin1, country),
+        country,
+        lat,
+        lon,
+        editable: true,
+      });
+    }
+
+    async function applyCustomCity(newCityObj) {
+      const idx = CITIES.findIndex((c) => c.id === 'custom-slot');
+      if (idx !== -1) {
+        CITIES[idx] = newCityObj;
+      }
+      try {
+        localStorage.setItem(STORAGE_KEY_CUSTOM_CITY, JSON.stringify(newCityObj));
+      } catch (e) {
+        console.warn('Could not persist custom city:', e);
+      }
+
+      delete state.weatherByCityId['custom-slot'];
+      state.selectedCityId = 'custom-slot';
+      closeCityModal();
+      renderCityGrid();
+      renderDetailPanel();
+      await fetchSingleCityWeather(newCityObj);
+    }
+
+    /**
+     * Banner & HTML Escaping Helpers
+     */
+    function showBanner(msg) {
+      const banner = document.getElementById('statusBanner');
+      document.getElementById('statusBannerText').textContent = msg;
+      banner.classList.remove('hidden');
+    }
+
+    function hideBanner() {
+      document.getElementById('statusBanner').classList.add('hidden');
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    // Debounced live search as the user types in the Change City modal
+    document.getElementById('citySearchInput').addEventListener('input', () => {
+      clearTimeout(state.searchDebounceTimer);
+      const val = document.getElementById('citySearchInput').value.trim();
+      if (val.length >= 2) {
+        state.searchDebounceTimer = setTimeout(() => handleCitySearch(), 350);
+      }
+    });
+
+    // Close modal when clicking backdrop or pressing Escape
+    document.getElementById('cityModal').addEventListener('click', (e) => {
+      if (e.target.id === 'cityModal') closeCityModal();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeCityModal();
+    });
+
+    // Initialize App immediately (render cached data right away, then sync fresh data)
+    function initDashboard() {
+      setUnit(state.unit);
+      updateTimestampLabel();
+      refreshAllWeather();
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', initDashboard);
+    } else {
+      initDashboard();
+    }
+  </script>
+</body>
+</html>
