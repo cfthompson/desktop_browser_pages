@@ -226,7 +226,6 @@
   ];
   const CACHE_KEY = "nfl_standings_cache_v1";
   const TOTAL_GAMES = 17;
-  const MANUAL_ELIMINATED = new Set(["BAL"]);
 
   let currentTab = "divisions";
   let standingsData = null;
@@ -296,16 +295,31 @@
     return sortTeams(a, b);
   }
 
+  // Conservative elimination check: a team is only marked eliminated when it
+  // cannot make the playoffs by ANY route, ignoring tiebreakers (ties in the
+  // math are treated as "still alive"). Routes:
+  //   1. Win its division: its best possible record must at least match the
+  //      worst possible record of every division rival.
+  //   2. Wild card: fewer than 7 other conference teams are guaranteed to
+  //      finish strictly ahead of its best possible record.
   function computeConferenceEliminations(allTeams) {
-    const sorted = [...allTeams].sort(sortTeams);
-    const seventhSeed = sorted[6];
-    const seventhWins = seventhSeed ? seventhSeed.wins : 0;
+    const best = t => (t.wins + t.remaining + 0.5 * t.ties) / TOTAL_GAMES;
+    const worst = t => (t.wins + 0.5 * t.ties) / TOTAL_GAMES;
 
     const elimMap = new Map();
-    sorted.forEach((t, idx) => {
-      const mathElim = idx >= 7 && t.maxWins < seventhWins;
-      const isElim = t.apiEliminated || MANUAL_ELIMINATED.has(t.abbr) || mathElim;
-      elimMap.set(t.id || t.abbr || t.name, isElim);
+    allTeams.forEach(t => {
+      const key = t.id || t.abbr || t.name;
+      if (t.apiEliminated) {
+        elimMap.set(key, true);
+        return;
+      }
+      const canWinDivision = allTeams
+        .filter(o => o !== t && o.divisionName === t.divisionName)
+        .every(o => best(t) >= worst(o));
+      const guaranteedAhead = allTeams
+        .filter(o => o !== t && worst(o) > best(t)).length;
+      const canMakeWildCard = guaranteedAhead < 7;
+      elimMap.set(key, !(canWinDivision || canMakeWildCard));
     });
     return elimMap;
   }
