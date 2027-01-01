@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>NFL Standings</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --header-bg: #0b1120;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #3b82f6;
+      --playoff-bg: rgba(34, 197, 94, 0.14);
+      --playoff-border: #22c55e;
+      --leader-bg: rgba(59, 130, 246, 0.12);
+      --elim-bg: rgba(15, 23, 42, 0.6);
+      --elim-text: #f87171;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      padding: 8px 12px;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 8px;
+    }
+    .tabs { display: flex; gap: 6px; }
+    button {
+      background: var(--surface);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 5px 14px;
+      border-radius: 5px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.85rem;
+    }
+    button.active {
+      background: var(--accent);
+      color: white;
+      border-color: var(--accent);
+    }
+    .meta { font-size: 0.8rem; color: var(--muted); }
+
+    .divisions-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      flex: 1;
+    }
+    .wildcard-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      flex: 1;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .card-title {
+      background: var(--header-bg);
+      color: var(--text);
+      font-weight: 700;
+      font-size: 0.85rem;
+      padding: 5px 8px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .card-title .conf-tag {
+      font-size: 0.7rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .section-label {
+      background: rgba(15, 23, 42, 0.9);
+      color: var(--muted);
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 3px 8px;
+      border-bottom: 1px solid var(--border);
+      border-top: 1px solid var(--border);
+    }
+    .section-label:first-of-type { border-top: none; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+    }
+    th {
+      background: rgba(11, 17, 32, 0.65);
+      color: var(--muted);
+      font-weight: 600;
+      font-size: 0.72rem;
+      padding: 4px 5px;
+      text-align: center;
+      border-bottom: 1px solid var(--border);
+    }
+    th.team-col, td.team-col {
+      text-align: left;
+      width: 52%;
+    }
+    td {
+      padding: 4px 5px;
+      border-bottom: 1px solid rgba(51, 65, 85, 0.55);
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+      font-size: 0.86rem;
+    }
+    tr:last-child td { border-bottom: none; }
+    tr.div-leader-row td {
+      background: var(--leader-bg);
+    }
+    tr.div-leader-row td:first-child {
+      border-left: 3px solid var(--accent);
+    }
+    tr.wc-in td { background: var(--playoff-bg); }
+    tr.wc-cutoff td { border-bottom: 2px dashed var(--playoff-border); }
+    tr.div-leader td:first-child { border-left: 3px solid var(--playoff-border); }
+    tr.eliminated td {
+      background: var(--elim-bg);
+      color: var(--muted);
+    }
+
+    .team-info {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .team-info img {
+      width: 18px;
+      height: 18px;
+      flex-shrink: 0;
+    }
+    .seed-num {
+      color: var(--muted);
+      font-size: 0.75rem;
+      width: 18px;
+      display: inline-block;
+      text-align: right;
+      flex-shrink: 0;
+    }
+    .team-name {
+      font-weight: 600;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .elim-badge {
+      color: var(--elim-text);
+      font-size: 0.72rem;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+    .rem-col { color: var(--muted); }
+    .win-col { font-weight: 700; color: #ffffff; }
+
+    .elim-footer {
+      margin-top: auto;
+      padding: 6px 8px;
+      background: rgba(11, 17, 32, 0.8);
+      border-top: 1px solid var(--border);
+      font-size: 0.78rem;
+      line-height: 1.35;
+      color: var(--muted);
+    }
+    .elim-footer strong {
+      color: var(--elim-text);
+      font-weight: 700;
+    }
+
+    .empty-msg {
+      grid-column: 1 / -1;
+      text-align: center;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--muted);
+      padding: 40px 20px;
+      font-size: 0.95rem;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="tabs">
+    <button id="tab-divisions" class="active" onclick="switchTab('divisions')">Divisions</button>
+    <button id="tab-wildcard" onclick="switchTab('wildcard')">Wild Card</button>
+  </div>
+  <div class="meta" id="last-updated">Loading...</div>
+</header>
+
+<main id="content" class="divisions-grid">
+  <div class="empty-msg">Fetching NFL standings...</div>
+</main>
+
+<script>
+  const ENDPOINTS = [
+    "https://site.api.espn.com/apis/v2/sports/football/nfl/standings?level=3",
+    "https://site.api.espn.com/apis/v2/sports/football/nfl/standings"
+  ];
+  const CACHE_KEY = "nfl_standings_cache_v1";
+  const TOTAL_GAMES = 17;
+  const MANUAL_ELIMINATED = new Set(["BAL"]);
+
+  let currentTab = "divisions";
+  let standingsData = null;
+
+  function switchTab(tab) {
+    currentTab = tab;
+    document.querySelectorAll(".tabs button").forEach(btn => btn.classList.remove("active"));
+    document.getElementById(`tab-${tab}`).classList.add("active");
+    render();
+  }
+
+  function getStat(entry, name) {
+    const stat = (entry.stats || []).find(s => s.name === name);
+    return stat ? stat.value : 0;
+  }
+
+  function hasApiEliminationFlag(entry) {
+    const noteCode = String(entry.note?.description || entry.clincher || "").toLowerCase();
+    if (noteCode === "e" || noteCode.includes("eliminat")) return true;
+    const clincherStat = (entry.stats || []).find(s =>
+      ["clincher", "playoffClincher", "elimination"].includes(s.name)
+    );
+    const val = String(clincherStat?.displayValue || clincherStat?.value || "").toLowerCase();
+    return val === "e" || val.includes("eliminat");
+  }
+
+  function parseTeam(entry, divisionName = "") {
+    const wins = getStat(entry, "wins");
+    const losses = getStat(entry, "losses");
+    const ties = getStat(entry, "ties");
+    const gamesPlayed = wins + losses + ties;
+    const remaining = Math.max(0, TOTAL_GAMES - gamesPlayed);
+    const winPct = getStat(entry, "winPercent");
+    const playoffSeed = getStat(entry, "playoffSeed");
+    const logo = entry.team?.logos?.[0]?.href || "";
+    const abbr = (entry.team?.abbreviation || "").toUpperCase();
+
+    return {
+      id: entry.team?.id || "",
+      name: entry.team?.shortDisplayName || entry.team?.displayName || "Team",
+      abbr,
+      divisionName,
+      logo,
+      wins,
+      losses,
+      ties,
+      remaining,
+      maxWins: wins + remaining,
+      winPct,
+      playoffSeed,
+      apiEliminated: hasApiEliminationFlag(entry)
+    };
+  }
+
+  function sortTeams(a, b) {
+    if (a.playoffSeed && b.playoffSeed && a.playoffSeed !== b.playoffSeed) {
+      return a.playoffSeed - b.playoffSeed;
+    }
+    if (b.winPct !== a.winPct) return b.winPct - a.winPct;
+    return b.wins - a.wins;
+  }
+
+  function sortWildCardTeams(a, b) {
+    if (a.eliminated !== b.eliminated) {
+      return a.eliminated ? 1 : -1;
+    }
+    return sortTeams(a, b);
+  }
+
+  function computeConferenceEliminations(allTeams) {
+    const sorted = [...allTeams].sort(sortTeams);
+    const seventhSeed = sorted[6];
+    const seventhWins = seventhSeed ? seventhSeed.wins : 0;
+
+    const elimMap = new Map();
+    sorted.forEach((t, idx) => {
+      const mathElim = idx >= 7 && t.maxWins < seventhWins;
+      const isElim = t.apiEliminated || MANUAL_ELIMINATED.has(t.abbr) || mathElim;
+      elimMap.set(t.id || t.abbr || t.name, isElim);
+    });
+    return elimMap;
+  }
+
+  function formatElimLine(teams) {
+    const eliminated = teams.filter(t => t.eliminated);
+    if (!eliminated.length) {
+      return `<div class="elim-footer"><strong>Eliminated:</strong> None</div>`;
+    }
+    const labels = eliminated.map(t => t.abbr || t.name).join(", ");
+    return `<div class="elim-footer"><strong>Eliminated:</strong> ${labels}</div>`;
+  }
+
+  function loadCachedStandings() {
+    try {
+      const raw = localStorage.getItem(CACHE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (parsed?.data?.children?.length) return parsed;
+    } catch (_) {}
+    return null;
+  }
+
+  function saveCachedStandings(data) {
+    try {
+      localStorage.setItem(CACHE_KEY, JSON.stringify({ savedAt: Date.now(), data }));
+    } catch (_) {}
+  }
+
+  async function fetchWithTimeout(url, ms = 8000) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), ms);
+    try {
+      const res = await fetch(url, { signal: controller.signal, cache: "no-store" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return await res.json();
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function fetchStandings() {
+    const container = document.getElementById("content");
+    const updatedEl = document.getElementById("last-updated");
+    updatedEl.textContent = "Fetching...";
+
+    let lastErr = null;
+    for (const url of ENDPOINTS) {
+      try {
+        const data = await fetchWithTimeout(url, 8000);
+        if (!data?.children?.length) throw new Error("Empty standings payload");
+        standingsData = data;
+        saveCachedStandings(data);
+        updatedEl.textContent =
+          `Updated: ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
+        render();
+        return;
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+
+    const cached = loadCachedStandings();
+    const reason = lastErr?.name === "AbortError" ? "Request timed out" : (lastErr?.message || "Fetch failed");
+    if (cached) {
+      standingsData = cached.data;
+      const ageMin = Math.round((Date.now() - cached.savedAt) / 60000);
+      updatedEl.textContent = `Cached (${ageMin}m ago) · ${reason}`;
+      render();
+      return;
+    }
+
+    updatedEl.textContent = `Error: ${reason}`;
+    container.innerHTML =
+      `<div class="empty-msg">Could not load standings (${reason}).<br>Open DevTools (F12) → Console for details.</div>`;
+    console.error(lastErr);
+  }
+
+  function renderDivisions(conferences) {
+    const container = document.getElementById("content");
+    container.className = "divisions-grid";
+
+    const cards = [];
+    conferences.forEach(conf => {
+      const confTeams = [];
+      const divisions = conf.children || [];
+      divisions.forEach(div => {
+        (div.standings?.entries || []).forEach(entry => confTeams.push(parseTeam(entry, div.name)));
+      });
+      const elimMap = computeConferenceEliminations(confTeams);
+
+      divisions.forEach(div => {
+        const entries = div.standings?.entries || [];
+        if (!entries.length) return;
+        const teams = entries
+          .map(entry => {
+            const t = parseTeam(entry, div.name);
+            t.eliminated = Boolean(elimMap.get(t.id || t.abbr || t.name));
+            return t;
+          })
+          .sort(sortTeams);
+
+        const rowsHtml = teams.map((t, idx) => `
+          <tr class="${idx === 0 ? "div-leader" : ""} ${t.eliminated ? "eliminated" : ""}">
+            <td class="team-col">
+              <div class="team-info">
+                ${t.logo ? `<img src="${t.logo}" alt="">` : ""}
+                <span class="team-name">${t.name}</span>
+                ${t.eliminated ? `<span class="elim-badge">(e)</span>` : ""}
+              </div>
+            </td>
+            <td class="rem-col">${t.remaining}</td>
+            <td class="win-col">${t.wins}</td>
+            <td>${t.losses}</td>
+            <td>${t.ties}</td>
+          </tr>
+        `).join("");
+
+        cards.push(`
+          <div class="card">
+            <div class="card-title">
+              <span>${div.name || "Division"}</span>
+              <span class="conf-tag">${conf.abbreviation || ""}</span>
+            </div>
+            <table>
+              <thead>
+                <tr>
+                  <th class="team-col">Team</th>
+                  <th>REM</th>
+                  <th>W</th>
+                  <th>L</th>
+                  <th>T</th>
+                </tr>
+              </thead>
+              <tbody>${rowsHtml}</tbody>
+            </table>
+            ${formatElimLine(teams)}
+          </div>
+        `);
+      });
+    });
+
+    if (!cards.length) {
+      container.innerHTML = `<div class="empty-msg">API returned data, but no divisions were found. Check Console (F12).</div>`;
+      return;
+    }
+
+    container.innerHTML = cards.join("");
+  }
+
+  function renderWildCard(conferences) {
+    const container = document.getElementById("content");
+    container.className = "wildcard-grid";
+
+    const cards = conferences.map(conf => {
+      const allTeams = [];
+      const divisionLeaders = [];
+
+      (conf.children || []).forEach(div => {
+        const divTeams = (div.standings?.entries || []).map(entry => parseTeam(entry, div.name)).sort(sortTeams);
+        if (divTeams.length) {
+          divisionLeaders.push(divTeams[0]);
+        }
+        allTeams.push(...divTeams);
+      });
+
+      const elimMap = computeConferenceEliminations(allTeams);
+      const leaderIds = new Set(divisionLeaders.map(t => t.id || t.abbr || t.name));
+
+      const leadersSorted = divisionLeaders
+        .map(t => ({ ...t, eliminated: Boolean(elimMap.get(t.id || t.abbr || t.name)) }))
+        .sort(sortTeams);
+
+      const wildCardTeams = allTeams
+        .filter(t => !leaderIds.has(t.id || t.abbr || t.name))
+        .map(t => ({ ...t, eliminated: Boolean(elimMap.get(t.id || t.abbr || t.name)) }))
+        .sort(sortWildCardTeams);
+
+      const leaderRowsHtml = leadersSorted.map((t, idx) => `
+        <tr class="div-leader-row ${t.eliminated ? "eliminated" : ""}">
+          <td class="team-col">
+            <div class="team-info">
+              <span class="seed-num">${t.playoffSeed || (idx + 1)}</span>
+              ${t.logo ? `<img src="${t.logo}" alt="">` : ""}
+              <span class="team-name">${t.name}</span>
+              ${t.eliminated ? `<span class="elim-badge">(e)</span>` : ""}
+            </div>
+          </td>
+          <td class="rem-col">${t.remaining}</td>
+          <td class="win-col">${t.wins}</td>
+          <td>${t.losses}</td>
+          <td>${t.ties}</td>
+        </tr>
+      `).join("");
+
+      const wcRowsHtml = wildCardTeams.map((t, idx) => {
+        const isIn = idx < 3;
+        const isCutoff = idx === 2;
+        const rowClasses = [
+          isIn ? "wc-in" : "",
+          isCutoff ? "wc-cutoff" : "",
+          t.eliminated ? "eliminated" : ""
+        ].filter(Boolean).join(" ");
+        const seedLabel = t.playoffSeed || (idx + 5);
+
+        return `
+          <tr class="${rowClasses}">
+            <td class="team-col">
+              <div class="team-info">
+                <span class="seed-num">${seedLabel}</span>
+                ${t.logo ? `<img src="${t.logo}" alt="">` : ""}
+                <span class="team-name">${t.name}</span>
+                ${t.eliminated ? `<span class="elim-badge">(e)</span>` : ""}
+              </div>
+            </td>
+            <td class="rem-col">${t.remaining}</td>
+            <td class="win-col">${t.wins}</td>
+            <td>${t.losses}</td>
+            <td>${t.ties}</td>
+          </tr>
+        `;
+      }).join("");
+
+      return `
+        <div class="card">
+          <div class="card-title">
+            <span>${conf.name || "Conference"} Playoff Picture</span>
+            <span class="conf-tag">Leaders + Wild Card</span>
+          </div>
+          <div class="section-label">Division Leaders</div>
+          <table>
+            <thead>
+              <tr>
+                <th class="team-col">Team</th>
+                <th>REM</th>
+                <th>W</th>
+                <th>L</th>
+                <th>T</th>
+              </tr>
+            </thead>
+            <tbody>${leaderRowsHtml}</tbody>
+          </table>
+          <div class="section-label">Wild Card (Seeds 5–7 highlighted)</div>
+          <table>
+            <tbody>${wcRowsHtml}</tbody>
+          </table>
+          ${formatElimLine(allTeams.map(t => ({ ...t, eliminated: Boolean(elimMap.get(t.id || t.abbr || t.name)) })))}
+        </div>
+      `;
+    });
+
+    container.innerHTML = cards.join("");
+  }
+
+  function render() {
+    if (!standingsData) return;
+    const container = document.getElementById("content");
+    try {
+      const conferences = standingsData.children || [];
+      if (!conferences.length) {
+        container.innerHTML = `<div class="empty-msg">No conferences found in API response. Check Console (F12).</div>`;
+        return;
+      }
+      if (currentTab === "divisions") {
+        renderDivisions(conferences);
+      } else {
+        renderWildCard(conferences);
+      }
+    } catch (err) {
+      container.innerHTML = `<div class="empty-msg">Render error: ${err.message}</div>`;
+      console.error(err);
+    }
+  }
+
+  fetchStandings();
+  setInterval(fetchStandings, 120000);
+</script>
+</body>
+</html>
