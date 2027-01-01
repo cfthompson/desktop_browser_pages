@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>NFL Sunday Scoreboard</title>
+  <title>NFL Scoreboard</title>
   <style>
     :root {
       --bg: #0f172a;
@@ -149,7 +149,8 @@
   <div class="tabs">
     <button id="tab-early" onclick="switchTab('early')">10:00 AM Slate</button>
     <button id="tab-late" onclick="switchTab('late')">1:00 PM Slate</button>
-    <button id="tab-other" onclick="switchTab('other')">Primetime / Other</button>
+    <button id="tab-primetime" onclick="switchTab('primetime')">Primetime</button>
+    <button id="tab-other" onclick="switchTab('other')">Other (This Week)</button>
   </div>
   <div class="meta" id="last-updated">Loading...</div>
 </header>
@@ -158,21 +159,26 @@
 
 <script>
 
-  function getEasternDateString() {
-    return new Intl.DateTimeFormat("en-CA", {
-      timeZone: "America/Los_Angeles",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit"
-    }).format(new Date()).replace(/-/g, "");
+  const SCOREBOARD_URL = "https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard";
+
+  // Time blocks use the browser's local time zone (start hour, 24h clock).
+  //   early:     before 12:00 PM   (10:00 AM slate)
+  //   late:      12:00 PM - 3:59 PM (1:00 PM slate)
+  //   primetime: 4:00 PM and later
+  // These apply to today's games only. Games on any other day of the
+  // Tuesday-Monday week go to "other".
+  const LATE_START_HOUR = 12;
+  const PRIMETIME_START_HOUR = 16;
+
+  function defaultTab() {
+    const h = new Date().getHours();
+    if (h < LATE_START_HOUR) return "early";
+    if (h < PRIMETIME_START_HOUR) return "late";
+    return "primetime";
   }
-  // Dynamically target today's YYYYMMDD string for ESPN's scoreboard feed
-  const todayStr = getEasternDateString();
-  // new Date().toISOString().slice(0, 10).replace(/-/g, '');
-  const API_URL = `https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard?dates=${todayStr}`;
-  
-  let currentTab = new Date().getHours() >= 13 ? "late" : "early";
-  let groupedGames = { early: [], late: [], other: [] };
+
+  let currentTab = defaultTab();
+  let groupedGames = { early: [], late: [], primetime: [], other: [] };
 
   function switchTab(tab) {
     currentTab = tab;
@@ -181,31 +187,77 @@
     renderGrid();
   }
 
+  function dayKey(d) {
+    return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
+  }
+
+  // Days of the current Tuesday-Monday week, as local Dates at noon
+  // (noon avoids DST edge cases when adding days).
+  function getWeekDays() {
+    const now = new Date();
+    const daysSinceTuesday = (now.getDay() - 2 + 7) % 7;
+    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysSinceTuesday, 12);
+    return Array.from({ length: 7 }, (_, i) =>
+      new Date(start.getFullYear(), start.getMonth(), start.getDate() + i, 12));
+  }
+
+  function formatStartTime(date) {
+    return date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit", timeZoneName: "short" });
+  }
+
+  function formatWeekday(date) {
+    return date.toLocaleDateString([], { weekday: "short" });
+  }
+
   async function fetchScores() {
     try {
-      const res = await fetch(API_URL);
-      const data = await res.json();
-      groupedGames = { early: [], late: [], other: [] };
+      // The scoreboard's date-range query is rejected by ESPN, so fetch each day.
+      const weekDays = getWeekDays();
+      const results = await Promise.allSettled(
+        weekDays.map(d =>
+          fetch(`${SCOREBOARD_URL}?dates=${dayKey(d)}`).then(res => {
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            return res.json();
+          })
+        )
+      );
+      if (results.every(r => r.status === "rejected")) throw results[0].reason;
 
-      const events = data.events || [];
-      
+      const weekKeys = new Set(weekDays.map(dayKey));
+      const todayKey = dayKey(new Date());
+      const seen = new Set();
+      const events = [];
+      results.forEach(r => {
+        if (r.status !== "fulfilled") return;
+        (r.value.events || []).forEach(ev => {
+          if (seen.has(ev.id)) return;
+          seen.add(ev.id);
+          events.push(ev);
+        });
+      });
+      events.sort((a, b) => new Date(a.date) - new Date(b.date));
+
+      groupedGames = { early: [], late: [], primetime: [], other: [] };
       events.forEach(event => {
         const start = new Date(event.date);
-        const day = start.getDay(); // 0 = Sunday
-        const hour = start.getHours();
+        const key = dayKey(start);
+        if (!weekKeys.has(key)) return;
 
-        // Categorize by your local Pacific Time blocks
-        if (day === 0 && hour >= 9 && hour < 12) {
+        if (key !== todayKey) {
+          groupedGames.other.push(event);
+        } else if (start.getHours() < LATE_START_HOUR) {
           groupedGames.early.push(event);
-        } else if (day === 0 && hour >= 12 && hour < 16) {
+        } else if (start.getHours() < PRIMETIME_START_HOUR) {
           groupedGames.late.push(event);
         } else {
-          groupedGames.other.push(event);
+          groupedGames.primetime.push(event);
         }
       });
 
+      const failed = results.filter(r => r.status === "rejected").length;
       document.getElementById("last-updated").textContent =
-        `Updated: ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
+        `Updated: ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}` +
+        (failed ? ` (${failed} day(s) failed to load)` : "");
       renderGrid();
     } catch (err) {
       document.getElementById("last-updated").textContent = "Error fetching scores";
@@ -250,7 +302,7 @@
     const games = groupedGames[currentTab];
 
     if (!games.length) {
-      grid.innerHTML = `<div class="empty-msg">No games found for this time block today.<br><span style="font-size:0.75rem; color:var(--border);">If it's not Sunday, check the 'Primetime / Other' tab.</span></div>`;
+      grid.innerHTML = `<div class="empty-msg">${currentTab === "other" ? "No games on other days this week." : "No games in this time block today."}<br><span style="font-size:0.75rem; color:var(--border);">Games on other days of the week (Tue-Mon) are on the 'Other' tab.</span></div>`;
       return;
     }
 
@@ -259,7 +311,12 @@
       const away = comp.competitors.find(c => c.homeAway === "away");
       const home = comp.competitors.find(c => c.homeAway === "home");
       const state = event.status.type.state;
-      const detail = event.status.type.shortDetail;
+      const start = new Date(event.date);
+      // Scheduled games show the start time in local time; in-progress and
+      // finished games keep ESPN's status text. The Other tab adds the weekday.
+      let detail = state === "pre"
+        ? `${currentTab === "other" ? formatWeekday(start) + " " : ""}${formatStartTime(start)}`
+        : `${currentTab === "other" ? formatWeekday(start) + " · " : ""}${event.status.type.shortDetail}`;
       const situation = comp.situation || {};
 
       const awayScore = parseInt(away.score || 0, 10);
